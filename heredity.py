@@ -44,6 +44,8 @@ def main():
         sys.exit("Usage: python heredity.py data.csv")
     people = load_data(sys.argv[1])
 
+    print(people)
+
     # Keep track of gene and trait probabilities for each person
     probabilities = {
         person: {
@@ -127,6 +129,13 @@ def powerset(s):
         )
     ]
 
+def pass_gene_probability(person, one_gene, two_genes):
+    if person in two_genes:
+        return 1.0 - PROBS["mutation"]
+    elif person in one_gene:
+        return 0.5
+    else:
+        return PROBS["mutation"]
 
 def joint_probability(people, one_gene, two_genes, have_trait):
     """
@@ -139,8 +148,55 @@ def joint_probability(people, one_gene, two_genes, have_trait):
         * everyone in set `have_trait` has the trait, and
         * everyone not in set` have_trait` does not have the trait.
     """
-    raise NotImplementedError
+    result = 1.0
 
+    for person in people:
+
+        num_genes = 0
+        if person in two_genes:
+            num_genes = 2
+        elif person in one_gene:
+            num_genes = 1
+
+        has_trait = person in have_trait
+
+        mother = people[person]["mother"]
+        father = people[person]["father"]
+
+        has_parents = mother and father
+
+        #1.) "gene likelihood" P(genes) 
+        gene_p = 1.0
+        if has_parents:
+
+            mother_p = pass_gene_probability(mother, one_gene, two_genes)
+            father_p = pass_gene_probability(father, one_gene, two_genes)
+
+            if num_genes == 2:
+                #the mutated gene was passed from both parents.
+                gene_p = mother_p * father_p
+            elif num_genes == 1:
+                #the mutated gene was passed from the father only (possibility 1)
+                lhs = (1.0 - mother_p) * father_p
+
+                #the mutated gene was passed from the mother only (possibility 2)
+                rhs = mother_p * (1.0 - father_p)
+                
+                gene_p = lhs + rhs
+            else:
+                #the mutated gene was passed from neither parent.
+                gene_p = (1.0 - mother_p) * (1.0 - father_p)
+        else:
+            #we use the unconditional probabilities for having gene.
+            gene_p = PROBS["gene"][num_genes]
+
+
+        #2.) "trait likelihood" P(trait | genes)
+        trait_p = PROBS["trait"][num_genes][has_trait]
+
+        result *= (gene_p * trait_p)
+
+    return result
 
 def update(probabilities, one_gene, two_genes, have_trait, p):
     """
@@ -149,16 +205,42 @@ def update(probabilities, one_gene, two_genes, have_trait, p):
     Which value for each distribution is updated depends on whether
     the person is in `have_gene` and `have_trait`, respectively.
     """
-    raise NotImplementedError
+    for person in probabilities:
+        if person in two_genes:
+            probabilities[person]["gene"][2] += p
+        elif person in one_gene:
+            probabilities[person]["gene"][1] += p
+        else:
+            probabilities[person]["gene"][0] += p
 
+        if person in have_trait:
+            probabilities[person]["trait"][True] += p
+        else:
+            probabilities[person]["trait"][False] += p
 
 def normalize(probabilities):
     """
     Update `probabilities` such that each probability distribution
     is normalized (i.e., sums to 1, with relative proportions the same).
     """
-    raise NotImplementedError
+    for person in probabilities:
+        sum_genes = 0.0
+        sum_genes += probabilities[person]["gene"][2]
+        sum_genes += probabilities[person]["gene"][1]
+        sum_genes += probabilities[person]["gene"][0]
 
+        sum_traits = 0.0
+        sum_traits += probabilities[person]["trait"][True]
+        sum_traits += probabilities[person]["trait"][False]
+
+        if sum_genes > 0.0001:
+            probabilities[person]["gene"][2] /= sum_genes
+            probabilities[person]["gene"][1] /= sum_genes
+            probabilities[person]["gene"][0] /= sum_genes
+            
+        if sum_traits > 0.0001:
+            probabilities[person]["trait"][True] /= sum_traits
+            probabilities[person]["trait"][False] /= sum_traits
 
 if __name__ == "__main__":
     main()
